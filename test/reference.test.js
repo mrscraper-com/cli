@@ -56,6 +56,12 @@ test("service and parameter help match the standard descriptions", async () => {
         .map((option) => [option.attributeName(), option.description]),
     ]);
     assert.deepEqual(actual, expected, service.name);
+    // Help lists the parameters in the order of the service's table.
+    assert.deepEqual(
+      Object.keys(actual),
+      Object.keys(expected),
+      `${service.name} order`,
+    );
     assert.equal(
       command.options.find((option) => option.attributeName() === "token")
         .description,

@@ -29,16 +29,17 @@ tokens used. Fewer results than requested may be returned.
 
 ## Options
 
-| Option | Default | Request field |
-| --- | --- | --- |
-| `<query>` | Required | `query`, trimmed, 1–1000 characters. |
-| `--country CODE` | Omitted | `country`: two-letter country to search from. The API uses the United States when omitted. |
-| `--num-results N` | `10` | `numResults`: integer from 10 to 100. |
-| `--token KEY` | Configured credential | Authentication override, sent in headers. |
+| Option | Request field | Default | Description |
+| --- | --- | --- | --- |
+| `<query>` | `query` | Required | Search query text, trimmed before sending, containing 1 to 1000 characters. |
+| `--country CODE` | `country` | Omitted | Two-letter country code to search from, sent in lowercase. |
+| `--num-results N` | `numResults` | `10` | Number of search results to request, as an integer from 10 to 100. Fewer results may be returned. |
+| `--token KEY` | `x-api-token` header | Configured credential | API key used to authenticate the request. |
 
-The HTTP request waits up to 120 seconds. Search URL parsing and the legacy
-`--region`, `--language`, `--page`, `--format`, `--render-js`, and
-`--timeout` options are not supported.
+When `--country` is omitted, the API searches from the United States. The HTTP
+request waits up to 120 seconds. The command accepts only these options: it
+does not parse search URLs and has no region, language, page, format,
+rendering, or timeout option.
 
 ## Continue with Relevant URLs
 

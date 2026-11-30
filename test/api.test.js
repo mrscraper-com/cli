@@ -136,6 +136,8 @@ function captureRequests(body = "<html></html>", contentType = "text/html") {
     calls.push({
       method: init.method,
       origin: parsed.origin,
+      search: parsed.search,
+      keys: [...parsed.searchParams.keys()],
       query: Object.fromEntries(parsed.searchParams),
       body: init.body === undefined ? undefined : JSON.parse(init.body),
     });
@@ -147,12 +149,10 @@ function captureRequests(body = "<html></html>", contentType = "text/html") {
 const PAGE_URL = "https://target.example/?q=a&b=c";
 const SHARED_DEFAULTS = { timeout: "300", saveResult: "true", maxAge: "0" };
 const LOADING_DEFAULTS = { warmStart: "false", blockResources: "false" };
-// Fields that earlier releases sent but that are no longer options: the
-// reference no longer lists them, or the value is fixed (saveResult) or never
-// sent (tokenCap).
+// Fields that are not options: the reference does not list them, or the value
+// is fixed (saveResult).
 const UNDOCUMENTED = {
   saveResult: false,
-  tokenCap: 5,
   record: true,
   super: true,
   superMode: true,
@@ -240,15 +240,11 @@ test("page options map to their documented query fields in order", async () => {
     geoCode: "ID",
     maxAge: 604800000,
     maxRetries: 0,
+    tokenCap: 20,
+    cookies: " cookie_name=value ",
   };
-  await scrapeHtml({
-    ...options,
-    screenshot: "1920x1080-75",
-  });
-  await scrapeMarkdown({
-    ...options,
-    browserRendering: true,
-  });
+  await scrapeHtml({ ...options, screenshot: true });
+  await scrapeMarkdown({ ...options, browserRendering: true });
   await getScreenshot(options);
   await scrapeJson({
     ...options,
@@ -263,10 +259,12 @@ test("page options map to their documented query fields in order", async () => {
     waitForSelector: ".ready",
     geoCode: "id",
     saveResult: "true",
+    tokenCap: "20",
     maxAge: "604800000",
     maxRetries: "0",
   };
-  // A screenshot needs a rendered page, so it overrides browserRendering=false.
+  // A selector and a screenshot both need a rendered page, so either one
+  // overrides browserRendering=false.
   assert.deepEqual(calls[0].query, {
     url,
     html: "true",
@@ -274,7 +272,8 @@ test("page options map to their documented query fields in order", async () => {
     browserRendering: "true",
     ...loading,
     ...shared,
-    screenshot: "1920x1080-75",
+    screenshot: "true",
+    cookies: "cookie_name=value",
   });
   assert.deepEqual(calls[1].query, {
     url,
@@ -284,6 +283,7 @@ test("page options map to their documented query fields in order", async () => {
     browserRendering: "true",
     ...loading,
     ...shared,
+    cookies: "cookie_name=value",
   });
   assert.deepEqual(calls[2].query, {
     url,
@@ -292,32 +292,207 @@ test("page options map to their documented query fields in order", async () => {
     markdown: "false",
     browserRendering: "true",
     ...shared,
+    cookies: "cookie_name=value",
   });
+  // JSON extraction does not accept cookies, so its query has none.
   assert.deepEqual(calls[3].query, {
     url,
     prompt: "Extract prices",
     agent: "general",
     html: "false",
-    browserRendering: "false",
+    browserRendering: "true",
     ...loading,
     ...shared,
     screenshot: "true",
   });
-  assert.deepEqual(Object.keys(calls[0].query), [
-    "url",
-    "html",
-    "markdown",
-    "browserRendering",
+  const sharedOrder = [
     "timeout",
     "warmStart",
     "blockResources",
     "waitForSelector",
     "geoCode",
     "saveResult",
+    "tokenCap",
     "maxAge",
     "maxRetries",
+  ];
+  assert.deepEqual(calls[0].keys, [
+    "url",
+    "html",
+    "markdown",
+    "browserRendering",
+    ...sharedOrder,
+    "screenshot",
+    "cookies",
+  ]);
+  assert.deepEqual(calls[1].keys, [
+    "url",
+    "markdown",
+    "html",
+    "screenshot",
+    "browserRendering",
+    ...sharedOrder,
+    "cookies",
+  ]);
+  assert.deepEqual(calls[2].keys, [
+    "url",
+    "screenshot",
+    "html",
+    "markdown",
+    "browserRendering",
+    ...sharedOrder.filter(
+      (key) => !["warmStart", "blockResources"].includes(key),
+    ),
+    "cookies",
+  ]);
+  assert.deepEqual(calls[3].keys, [
+    "url",
+    "prompt",
+    "agent",
+    "html",
+    "browserRendering",
+    ...sharedOrder,
     "screenshot",
   ]);
+});
+
+test("reference example inputs send the documented query strings", async () => {
+  const calls = captureRequests();
+  const token = "test-token";
+  await scrapeHtml({
+    token,
+    url: "https://example.com",
+    browserRendering: true,
+    warmStart: true,
+    waitForSelector: "body",
+    timeout: 120,
+    tokenCap: 20,
+    cookies: "cookie_name=value",
+  });
+  await scrapeMarkdown({
+    token,
+    url: "https://example.com",
+    warmStart: true,
+    maxAge: 86400000,
+    tokenCap: 20,
+    cookies: "cookie_name=value",
+  });
+  await getScreenshot({
+    token,
+    url: "https://example.com",
+    screenshot: "top",
+    timeout: 120,
+    tokenCap: 20,
+    cookies: "cookie_name=value",
+  });
+  await scrapeJson({
+    token,
+    url: "https://example.com",
+    prompt: "...",
+    browserRendering: true,
+    tokenCap: 20,
+  });
+
+  assert.deepEqual(
+    calls.map((call) => call.search),
+    [
+      "?url=https%3A%2F%2Fexample.com&html=true&markdown=false&browserRendering=true&timeout=120&warmStart=true&blockResources=false&waitForSelector=body&saveResult=true&tokenCap=20&maxAge=0&screenshot=false&cookies=cookie_name%3Dvalue",
+      "?url=https%3A%2F%2Fexample.com&markdown=true&html=false&screenshot=false&timeout=300&warmStart=true&blockResources=false&saveResult=true&tokenCap=20&maxAge=86400000&cookies=cookie_name%3Dvalue",
+      "?url=https%3A%2F%2Fexample.com&screenshot=top&html=false&markdown=false&browserRendering=true&timeout=120&saveResult=true&tokenCap=20&maxAge=0&cookies=cookie_name%3Dvalue",
+      "?url=https%3A%2F%2Fexample.com&prompt=...&agent=general&html=true&browserRendering=true&timeout=300&warmStart=false&blockResources=false&saveResult=true&tokenCap=20&maxAge=0&screenshot=false",
+    ],
+  );
+});
+
+test("tokenCap is sent after saveResult only when set", async () => {
+  const calls = captureRequests();
+  for (const operation of [
+    scrapeHtml,
+    scrapeMarkdown,
+    getScreenshot,
+    scrapeJson,
+  ]) {
+    for (const tokenCap of [undefined, null, 1, 20, 1000000]) {
+      await operation({ token: "test", url: "https://example.com", tokenCap });
+      const { keys, query } = calls.at(-1);
+      if (tokenCap == null) {
+        assert.equal("tokenCap" in query, false, operation.name);
+        assert.equal(keys[keys.indexOf("saveResult") + 1], "maxAge");
+      } else {
+        assert.equal(query.tokenCap, String(tokenCap), operation.name);
+        assert.deepEqual(
+          keys.slice(
+            keys.indexOf("saveResult"),
+            keys.indexOf("saveResult") + 3,
+          ),
+          ["saveResult", "tokenCap", "maxAge"],
+          operation.name,
+        );
+      }
+    }
+  }
+  assert.equal(calls.length, 4 * 5);
+});
+
+test("cookies are trimmed and sent last by HTML, Markdown, and screenshots", async () => {
+  const calls = captureRequests();
+  for (const operation of [scrapeHtml, scrapeMarkdown, getScreenshot]) {
+    await operation({ token: "test", url: "https://example.com" });
+    assert.equal("cookies" in calls.at(-1).query, false, operation.name);
+    for (const [cookies, sent] of [
+      ["cookie_name=value", "cookie_name=value"],
+      ["  a=1; b=2\t", "a=1; b=2"],
+    ]) {
+      await operation({ token: "test", url: "https://example.com", cookies });
+      const { keys, query } = calls.at(-1);
+      assert.equal(query.cookies, sent, operation.name);
+      assert.equal(keys.at(-1), "cookies", operation.name);
+    }
+  }
+  assert.match(calls.at(-1).search, /&cookies=a%3D1%3B\+b%3D2$/);
+});
+
+test("JSON extraction, brand, and web search never send cookies", async () => {
+  const calls = captureRequests('{"success":true}', "application/json");
+  const cookies = "cookie_name=value";
+  await scrapeJson({ token: "test", url: "https://example.com", cookies });
+  await scrapeJson({ token: "test", url: "https://example.com", cookies: " " });
+  await scrapeBrand({ token: "test", url: "https://example.com", cookies });
+  await webSearch({ token: "test", query: "coffee", cookies });
+  assert.equal(calls.length, 4);
+  for (const call of calls) {
+    assert.equal("cookies" in call.query, false);
+    assert.doesNotMatch(call.search, /cookie/);
+  }
+});
+
+test("waitForSelector forces browser rendering for HTML, Markdown, and JSON", async () => {
+  const calls = captureRequests();
+  for (const operation of [scrapeHtml, scrapeMarkdown, scrapeJson]) {
+    for (const browserRendering of [undefined, true, false]) {
+      await operation({
+        token: "test",
+        url: "https://example.com",
+        browserRendering,
+        waitForSelector: " body ",
+      });
+      const { keys, query } = calls.at(-1);
+      assert.equal(
+        query.browserRendering,
+        "true",
+        `${operation.name} with browserRendering ${browserRendering}`,
+      );
+      assert.equal(query.waitForSelector, "body");
+      // The forced value stays in the browserRendering slot.
+      assert.ok(keys.indexOf("browserRendering") < keys.indexOf("timeout"));
+    }
+  }
+  await getScreenshot({
+    token: "test",
+    url: "https://example.com",
+    waitForSelector: "body",
+  });
+  assert.equal(calls.at(-1).query.browserRendering, "true");
 });
 
 test("browser rendering is omitted unless set and preserves false", async () => {
@@ -381,19 +556,9 @@ test("Get screenshot defaults to full and accepts every documented area", async 
   assert.equal(calls.length, accepted.length + 1);
 });
 
-test("Scrape HTML accepts every documented screenshot capture", async () => {
+test("Scrape HTML screenshot is a boolean, and true forces browser rendering", async () => {
   const calls = captureRequests();
-  const accepted = [
-    false,
-    "full",
-    "top",
-    "100x100",
-    "1280x800",
-    "3840x3840",
-    "1280x800-25",
-    "1920x1080-300",
-  ];
-  for (const screenshot of accepted) {
+  for (const screenshot of [undefined, false, true]) {
     for (const browserRendering of [undefined, true, false]) {
       await scrapeHtml({
         token: "test",
@@ -401,40 +566,41 @@ test("Scrape HTML accepts every documented screenshot capture", async () => {
         screenshot,
         browserRendering,
       });
-      const { query } = calls.at(-1);
-      assert.equal(query.screenshot, String(screenshot));
-      // Any screenshot sends browserRendering=true; without one it is untouched.
+      const { keys, query } = calls.at(-1);
+      // screenshot is always sent, false unless set.
+      assert.equal(query.screenshot, String(screenshot === true));
+      assert.equal(keys.at(-1), "screenshot");
+      // screenshot=true sends browserRendering=true; false leaves it untouched.
       assert.equal(
         query.browserRendering,
-        screenshot === false
-          ? browserRendering === undefined
+        screenshot === true
+          ? "true"
+          : browserRendering === undefined
             ? undefined
-            : String(browserRendering)
-          : "true",
+            : String(browserRendering),
         `${screenshot} with browserRendering ${browserRendering}`,
       );
     }
   }
   for (const screenshot of [
-    true,
+    "full",
+    "top",
+    "1280x800",
+    "1920x1080-75",
+    "true",
+    "false",
     "",
-    "FULL",
-    "bottom",
-    "99x800",
-    "1280x3841",
-    "12345x800",
-    "1280x800-24",
-    "1280x800-301",
-    "1280x800-",
-    1280,
+    1,
+    0,
+    null,
   ]) {
     await assert.rejects(
       scrapeHtml({ token: "test", url: "https://example.com", screenshot }),
-      /screenshot must be false, full, top/,
+      /screenshot must be a boolean/,
       String(screenshot),
     );
   }
-  assert.equal(calls.length, accepted.length * 3);
+  assert.equal(calls.length, 9);
 });
 
 test("invalid inputs fail before fetching", async () => {
@@ -464,6 +630,34 @@ test("invalid inputs fail before fetching", async () => {
       await assert.rejects(
         operation({ ...options, waitForSelector }),
         /wait for selector/,
+      );
+    }
+    // The Scraper API ignores a cap of 0 or less, so the smallest cap is 1.
+    for (const tokenCap of [
+      0,
+      -1,
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      "20",
+      "",
+      true,
+      false,
+      {},
+    ]) {
+      await assert.rejects(
+        operation({ ...options, tokenCap }),
+        /token cap must be an integer from 1/,
+        `${operation.name} tokenCap ${String(tokenCap)}`,
+      );
+    }
+  }
+  for (const operation of [scrapeHtml, scrapeMarkdown, getScreenshot]) {
+    for (const cookies of ["", " ", "\t\n", 123, true, {}]) {
+      await assert.rejects(
+        operation({ ...options, cookies }),
+        /cookies must be a non-empty string/,
+        `${operation.name} cookies ${JSON.stringify(cookies)}`,
       );
     }
   }
@@ -522,6 +716,62 @@ test("network errors report their cause without echoing the API key", async () =
   );
 });
 
+test("network errors and curl commands redact cookie values", async () => {
+  let requestedUrl;
+  globalThis.fetch = async (url) => {
+    requestedUrl = String(url);
+    throw new TypeError("fetch failed", {
+      cause: new Error(`connection reset while requesting ${url}`),
+    });
+  };
+  const result = await scrapeMarkdown({
+    token: "test-token",
+    url: "https://target.example",
+    cookies: "session=cookie-secret-value",
+  });
+  assert.match(requestedUrl, /&cookies=session%3Dcookie-secret-value$/);
+  assert.equal(result.status_code, null);
+  assert.match(result.error, /[?&]cookies=\[REDACTED\]/);
+  assert.doesNotMatch(result.error, /cookie-secret-value/);
+
+  // A form-decoded URL keeps the spaces between cookies; none may leak.
+  globalThis.fetch = async (url) => {
+    const decoded = decodeURIComponent(String(url).replaceAll("+", " "));
+    throw new TypeError("fetch failed", {
+      cause: new Error(`connection reset while requesting ${decoded}`),
+    });
+  };
+  const decoded = await scrapeHtml({
+    token: "test-token",
+    url: "https://target.example",
+    cookies: "session=cookie-secret-value; theme=dark-secret",
+  });
+  assert.match(decoded.error, /&cookies=\[REDACTED\]/);
+  assert.doesNotMatch(decoded.error, /cookie-secret-value|dark-secret/);
+
+  for (const [curl, expected] of [
+    [
+      "curl 'https://api.mrscraper.com/?url=https%3A%2F%2Fexample.com&cookies=session%3Dcookie-secret-value&maxAge=0' -H 'Cookie: session=cookie-secret-value; theme=dark-secret'",
+      "curl 'https://api.mrscraper.com/?url=https%3A%2F%2Fexample.com&cookies=[REDACTED]&maxAge=0' -H 'Cookie: [REDACTED]'",
+    ],
+    [
+      "curl 'https://api.mrscraper.com/?url=https://example.com&cookies=session=cookie-secret-value; theme=dark-secret&maxAge=0'",
+      "curl 'https://api.mrscraper.com/?url=https://example.com&cookies=[REDACTED]&maxAge=0'",
+    ],
+    [
+      `curl https://example.com -H "cookie: session=cookie-secret-value" -b 'session=cookie-secret-value; theme=dark-secret' --cookie "theme=dark-secret" -b theme=dark-secret`,
+      `curl https://example.com -H "cookie: [REDACTED]" -b '[REDACTED]' --cookie "[REDACTED]" -b [REDACTED]`,
+    ],
+    // Other options and other credentials keep their existing handling.
+    [
+      "curl 'https://api.example/?token=token-secret&api_key=key-secret&page=2' --cookie-jar jar.txt -H 'x-api-token: token-secret'",
+      "curl 'https://api.example/?token=[REDACTED]&api_key=[REDACTED]&page=2' --cookie-jar jar.txt -H 'x-api-token: [REDACTED]'",
+    ],
+  ]) {
+    assert.equal(sanitizeResponseData({ curl }).curl, expected);
+  }
+});
+
 test("JSON extraction falls back to the POST body only for prompts too long for a URL", async () => {
   const calls = captureRequests(
     JSON.stringify({ success: true, runtime: 1, data: { token: "value" } }),
@@ -530,7 +780,12 @@ test("JSON extraction falls back to the POST body only for prompts too long for 
   const options = { token: "test-token", url: "https://target.example" };
   const result = await scrapeJson({ ...options, prompt: "Extract prices" });
   const longPrompt = "Extract all fields. Json Schema: " + "x".repeat(8000);
-  await scrapeJson({ ...options, prompt: longPrompt, html: true });
+  await scrapeJson({
+    ...options,
+    prompt: longPrompt,
+    html: true,
+    tokenCap: 20,
+  });
 
   assert.equal(result.data.data.token, "value");
   assert.equal(calls[0].method, "GET");
@@ -545,6 +800,11 @@ test("JSON extraction falls back to the POST body only for prompts too long for 
   for (const field of ["url", "prompt", "agent"]) {
     assert.equal(field in calls[1].query, false, field);
   }
+  // Every other field, including tokenCap, stays in the query in order.
+  assert.equal(
+    calls[1].search,
+    "?html=true&timeout=300&warmStart=false&blockResources=false&saveResult=true&tokenCap=20&maxAge=0&screenshot=false",
+  );
 });
 
 test("brand and web search send only their documented GET fields", async () => {
@@ -559,8 +819,10 @@ test("brand and web search send only their documented GET fields", async () => {
     timeout: 120,
     warmStart: true,
     geoCode: "GB",
+    tokenCap: 20,
+    cookies: "cookie_name=value",
   });
-  await webSearch({ token: "test-token", query: " mrscraper " });
+  await webSearch({ token: "test-token", query: " mrscraper ", tokenCap: 20 });
   await webSearch({
     token: "test-token",
     query: "e-menessaptieka.lv linkedin",

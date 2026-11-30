@@ -128,6 +128,10 @@ test("published CLI workflow reaches all six data commands with saved authentica
       ".product",
       "--timeout",
       "5",
+      "--token-cap",
+      "20",
+      "--cookies",
+      "cookie_name=value",
     ],
     ["scrape-markdown", "https://example.com/product"],
     ["get-screenshot", "https://example.com/product"],
@@ -156,6 +160,9 @@ test("published CLI workflow reaches all six data commands with saved authentica
     ),
   );
   assert.equal(requests[0].query.waitForSelector, ".product");
+  assert.equal(requests[0].query.tokenCap, "20");
+  assert.equal(requests[0].query.cookies, "cookie_name=value");
+  assert.equal([...requests[0].url.searchParams.keys()].at(-1), "cookies");
   assert.equal(requests[2].query.screenshot, "full");
   assert.equal(requests[2].query.browserRendering, "true");
   assert.equal(requests[3].query.agent, "general");

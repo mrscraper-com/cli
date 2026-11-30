@@ -61,6 +61,21 @@ def upstream_requests(inputs):
     return json.loads(result.stdout)
 
 
+def curl_example(url, columns):
+    """Show an upstream cURL command whose URL wraps only before an "&".
+
+    Each line holds whole query fields, so a copied command never splits a
+    field name or value. The header line follows with a two-space indent.
+    """
+    lines = []
+    for segment in re.split(r"(?=&)", f"curl --location '{url}' \\"):
+        if lines and len(lines[-1]) + len(segment) <= columns:
+            lines[-1] += segment
+        else:
+            lines.append(segment)
+    return "\n".join(lines + ["  -H 'x-api-token: {token}'"])
+
+
 def request_text(request):
     """Show a request with one query field per line, followed by its authentication header."""
     parts = urlsplit(request["url"])
@@ -124,6 +139,12 @@ def main():
     )
     # Long request URLs have no spaces, so this style may break lines anywhere.
     styles.add(ParagraphStyle("CodeWrapRef", parent=styles["CodeRef"], wordWrap="CJK"))
+    # A code block is 505 points wide with 10 points of padding on each side,
+    # and Courier is monospaced, so this many characters fit on one line.
+    code_columns = int(
+        (505 - 2 * 10)
+        // pdfmetrics.stringWidth("0", "Courier", styles["CodeRef"].fontSize)
+    )
 
     def p(text, style="BodyRef"):
         return Paragraph(escape(str(text)), styles[style])
@@ -206,7 +227,7 @@ def main():
         canvas.drawString(45, A4[1] - 28, "MRSCRAPER / STANDARD SERVICE REFERENCE")
         canvas.setFillColor(MUTED)
         canvas.setFont(regular, 8)
-        canvas.drawString(45, 27, "Reference v1.2  |  24 November 2026")
+        canvas.drawString(45, 27, "Reference v1.3  |  30 November 2026")
         canvas.drawRightString(A4[0] - 45, 27, f"{doc.page:02d}")
         canvas.restoreState()
 
@@ -266,11 +287,11 @@ def main():
         ),
         p(reference["response_examples_note"], "SmallRef"),
         p(
-            "Screenshot has three service-specific forms: full (default), top, or a custom viewport for Get screenshot; the same values or false for Scrape HTML; and a boolean for JSON extraction. These forms have distinct descriptions because their types and meanings differ.",
+            "Screenshot has three service-specific forms: full (default), top, or a custom viewport for Get screenshot; a boolean for Scrape HTML and Scrape JSON. These forms have distinct descriptions because their meanings differ.",
             "SmallRef",
         ),
         p(
-            "Each service adds its documented fixed request fields automatically: html=true and markdown=false (plus browserRendering=true when a screenshot is set), markdown=true with html=false and screenshot=false, browserRendering=true with html=false and markdown=false for screenshots, action=brand-scraping with bundle=none, agent=general, and action=websearch. HTML, Markdown, screenshots, and JSON extraction always send saveResult=true, and tokenCap is never sent. Fixed fields are not service parameters.",
+            "Each service adds its documented fixed request fields automatically: html=true and markdown=false (plus browserRendering=true when screenshot=true), markdown=true with html=false and screenshot=false, browserRendering=true with html=false and markdown=false for screenshots, action=brand-scraping with bundle=none, agent=general, and action=websearch. HTML, Markdown, screenshots, and JSON extraction always send saveResult=true; tokenCap is optional and sent only when set. Fixed fields are not service parameters.",
             "SmallRef",
         ),
     ]
@@ -282,22 +303,29 @@ def main():
             "warmStart": True,
             "waitForSelector": "body",
             "timeout": 120,
+            "tokenCap": 20,
+            "cookies": "cookie_name=value",
         },
         "scrape-markdown": {
             "url": "https://example.com",
             "warmStart": True,
             "maxAge": 86400000,
+            "tokenCap": 20,
+            "cookies": "cookie_name=value",
         },
         "get-screenshot": {
             "url": "https://example.com",
             "screenshot": "top",
             "timeout": 120,
+            "tokenCap": 20,
+            "cookies": "cookie_name=value",
         },
         "scrape-brand": {"url": "https://example.com"},
         "scrape-json": {
             "url": "https://example.com",
             "prompt": 'Extract the first 2 items with title and price. Json Schema: {"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"price":{"type":"string"}},"required":["title","price"]}}',
             "browserRendering": True,
+            "tokenCap": 20,
         },
         "web-search": {
             "query": "site:example.com documentation",
@@ -316,19 +344,19 @@ def main():
         },
         "scrape-html": {
             "request": scraper,
-            "fixed": "html=true, markdown=false, saveResult=true; browserRendering=true when a screenshot is set",
-            "query": "url, html=true, markdown=false, [browserRendering], timeout, warmStart, blockResources, [waitForSelector], [geoCode], saveResult=true, maxAge, [maxRetries], screenshot",
-            "notes": "A screenshot other than false also sends browserRendering=true, and the response becomes JSON with html and screenshot.",
+            "fixed": "html=true, markdown=false, saveResult=true; browserRendering=true when screenshot=true",
+            "query": "url, html=true, markdown=false, [browserRendering], timeout, warmStart, blockResources, [waitForSelector], [geoCode], saveResult=true, [tokenCap], maxAge, [maxRetries], screenshot, [cookies]",
+            "notes": "When screenshot=true, browserRendering=true is also sent, and the response becomes JSON with html and screenshot.",
         },
         "scrape-markdown": {
             "request": scraper,
             "fixed": "markdown=true, html=false, screenshot=false, saveResult=true",
-            "query": "url, markdown=true, html=false, screenshot=false, [browserRendering], timeout, warmStart, blockResources, [waitForSelector], [geoCode], saveResult=true, maxAge, [maxRetries]",
+            "query": "url, markdown=true, html=false, screenshot=false, [browserRendering], timeout, warmStart, blockResources, [waitForSelector], [geoCode], saveResult=true, [tokenCap], maxAge, [maxRetries], [cookies]",
         },
         "get-screenshot": {
             "request": scraper,
             "fixed": "html=false, markdown=false, browserRendering=true, saveResult=true",
-            "query": "url, screenshot, html=false, markdown=false, browserRendering=true, timeout, [waitForSelector], [geoCode], saveResult=true, maxAge, [maxRetries]",
+            "query": "url, screenshot, html=false, markdown=false, browserRendering=true, timeout, [waitForSelector], [geoCode], saveResult=true, [tokenCap], maxAge, [maxRetries], [cookies]",
             "notes": "screenshot is full unless set to top or a WIDTHxHEIGHT[-ZOOM] viewport. The API still includes the page HTML.",
         },
         "scrape-brand": {
@@ -341,7 +369,7 @@ def main():
             "request": scraper
             + "; POST https://api.mrscraper.com/ when the encoded GET URL is longer than 8,000 characters",
             "fixed": "agent=general, saveResult=true",
-            "query": "url, prompt, agent=general, html, [browserRendering], timeout, warmStart, blockResources, [waitForSelector], [geoCode], saveResult=true, maxAge, [maxRetries], screenshot",
+            "query": "url, prompt, agent=general, html, [browserRendering], timeout, warmStart, blockResources, [waitForSelector], [geoCode], saveResult=true, [tokenCap], maxAge, [maxRetries], screenshot",
             "notes": "For POST, url, prompt, and agent move to a JSON body (Content-Type: application/json), and the other fields stay in the query string.",
         },
         "web-search": {
@@ -366,6 +394,35 @@ def main():
         p(
             "Authentication: every request sends the API key in the x-api-token header, never in the URL; the CLI and SDKs also send it as Authorization: Bearer. In the field lists, brackets mark fields sent only when set, and fields shown with a value are fixed.",
             "SmallRef",
+        ),
+        Spacer(1, 8),
+        p("Optional token cap: upstream cURL example", "SectionRef"),
+        p(
+            "Set tokenCap to a maximum token budget. Omit it when no limit is needed. The following example uses the supplied target URL."
+        ),
+        code(
+            curl_example(
+                "https://api.mrscraper.com?timeout=300&geoCode=us&html=true&tokenCap=20&maxRetries=3&url=https%3A%2F%2Fexample.com",
+                code_columns,
+            )
+        ),
+        Spacer(1, 6),
+        p(
+            "Browser rendering rule: setting waitForSelector automatically sends browserRendering=true, even if false was selected.",
+            "SmallRef",
+        ),
+        p(
+            "Existing limits: timeout 1 to 330 seconds; waitForSelector up to 500 characters. HTTP deadline is timeout + 30 seconds.",
+            "SmallRef",
+        ),
+        Spacer(1, 8),
+        p("Optional cookies: upstream cURL example", "SectionRef"),
+        p("Available for Scrape HTML, Scrape Markdown and Get screenshot."),
+        code(
+            curl_example(
+                "https://api.mrscraper.com?timeout=300&geoCode=us&screenshot=full&cookies=cookie_name%3Dvalue&url=https%3A%2F%2Fexample.com",
+                code_columns,
+            )
         ),
     ]
     for index, service in enumerate(reference["services"], 1):

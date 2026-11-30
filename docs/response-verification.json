@@ -1,14 +1,18 @@
 {
-  "verified_on": "2026-11-23",
-  "live_targets": ["https://example.com", "https://books.toscrape.com/"],
-  "scope": "Seven live API services through the CLI with the final 2026-11-23 parameter set and the outgoing request captured, plus direct requests that checked fixed fields, defaults, and edge cases.",
+  "verified_on": "2026-11-30",
+  "live_targets": ["https://books.toscrape.com/"],
+  "scope": "Seventeen live cases for the seven services through the CLI binary with the v1.3 parameter set, against https://books.toscrape.com/ and the web search query \"best coffee in new york\". Every outgoing request was captured, and its query fields and their order were checked against the v1.3 request contract.",
   "services": [
     {
       "service": "status",
       "http_status": 200,
       "content_type": "application/json; charset=utf-8",
       "body_kind": "object",
-      "assertions_passed": ["HTTP 200", "Raw body contains message and data"]
+      "assertions_passed": [
+        "HTTP 200",
+        "Raw body contains message and data",
+        "Account details include subscriptionItem and scraperAllowance"
+      ]
     },
     {
       "service": "scrape-html",
@@ -18,7 +22,8 @@
       "assertions_passed": [
         "HTTP 200",
         "Body is nonempty HTML text",
-        "screenshot=false keeps the text/html response"
+        "screenshot=false keeps the text/html response",
+        "tokenCap and cookies keep the text/html response"
       ]
     },
     {
@@ -44,7 +49,11 @@
       "http_status": 200,
       "content_type": "application/json",
       "body_kind": "object",
-      "assertions_passed": ["HTTP 200", "Settled job contains brand data"]
+      "assertions_passed": [
+        "HTTP 200",
+        "Query is exactly action=brand-scraping, url, and bundle=none",
+        "Settled job contains brand data"
+      ]
     },
     {
       "service": "scrape-json",
@@ -64,45 +73,41 @@
       "body_kind": "object",
       "assertions_passed": [
         "HTTP 200",
-        "Search returned ranked results without a country"
+        "Search returned ranked results without a country",
+        "numResults=10 is sent by default"
       ]
     }
   ],
   "parameter_checks": [
     {
-      "check": "maxAge=3600000 repeats a request from the cache",
+      "check": "tokenCap=20 on Scrape HTML, Scrape Markdown, Get screenshot, and Scrape JSON",
       "http_status": 200,
-      "result": "x-cache: HIT"
+      "result": "Sent only when set, directly after saveResult=true and before maxAge (saveResult=true&tokenCap=20&maxAge=0). Scrape JSON with tokenCap=20 extracted the first two books and used 10 tokens."
     },
     {
-      "check": "Scrape HTML with screenshot=top",
+      "check": "cookies=cookie_name=value on Scrape HTML, Scrape Markdown, and Get screenshot",
       "http_status": 200,
-      "result": "JSON with html and screenshot; the image was PNG in one request and JPEG in another."
-    },
-    {
-      "check": "Scrape HTML with a screenshot and browserRendering=false",
-      "http_status": 200,
-      "result": "The client sends browserRendering=true with any screenshot; the response has html and a PNG screenshot."
-    },
-    {
-      "check": "screenshot=true on Get Screenshot",
-      "http_status": 200,
-      "result": "Returns the first viewport, the same as top; the clients send full by default instead."
-    },
-    {
-      "check": "Get screenshot areas",
-      "http_status": 200,
-      "result": "full returned the whole scroll height, top the first viewport, and 1280x800 and 1920x1080-75 custom viewports; every image was a PNG."
-    },
-    {
-      "check": "Scrape JSON with html=false and screenshot=true",
-      "http_status": 200,
-      "result": "html is empty and screenshot is included."
+      "result": "Accepted by all three and sent as the last query field (cookies=cookie_name%3Dvalue). The value was not echoed in response headers."
     },
     {
       "check": "waitForSelector with browserRendering=false",
       "http_status": 200,
-      "result": "success: false with token_usage 0; a selector needs a rendered page."
+      "result": "The client sends browserRendering=true; Scrape HTML returned the page HTML."
+    },
+    {
+      "check": "Scrape HTML with screenshot=true and browserRendering=false",
+      "http_status": 200,
+      "result": "The client sends browserRendering=true and screenshot=true; the response is application/json with html and a base64 PNG of the first viewport."
+    },
+    {
+      "check": "Get screenshot areas",
+      "http_status": 200,
+      "result": "full returned the whole scroll height, top the first viewport, and 1280x800 and 1920x1080-75 custom viewports; every image was a PNG. The first-viewport size varied between requests."
+    },
+    {
+      "check": "Scrape JSON with html=false and screenshot=true",
+      "http_status": 200,
+      "result": "browserRendering is not sent; html is empty and a full-page PNG screenshot is included."
     },
     {
       "check": "geoCode and country omitted",
@@ -110,19 +115,20 @@
       "result": "Requests succeed; the API uses its United States default."
     },
     {
-      "check": "Fixed output fields",
+      "check": "Web search with country=us and numResults=20",
       "http_status": 200,
-      "result": "Scrape HTML with markdown=false, Scrape Markdown with html=false and screenshot=false, and Get screenshot with html=false and markdown=false succeed; Get screenshot still includes the page HTML."
+      "result": "19 of the 20 requested results were returned."
     },
     {
-      "check": "saveResult and tokenCap",
+      "check": "Fixed output fields and saveResult",
       "http_status": 200,
-      "result": "Every HTML, Markdown, screenshot, and JSON request sends saveResult=true; tokenCap is never sent."
+      "result": "Scrape HTML with markdown=false, Scrape Markdown with html=false and screenshot=false, and Get screenshot with html=false and markdown=false succeed; every HTML, Markdown, screenshot, and JSON request sends saveResult=true. Get screenshot still includes the page HTML."
     }
   ],
   "observations": [
-    "Uncached web searches took 63 to 110 seconds, close to the clients' fixed 120-second search deadline. One CLI search with country=id and numResults=20 timed out at 120 seconds; the same request completed in 110 seconds without a client deadline.",
-    "One Scrape JSON request returned a transient HTTP 500 and succeeded when repeated."
+    "16 of the 17 cases passed. One Scrape Markdown request with tokenCap=20 and cookies returned the page HTML with mrscraper-not-applied: markdown and token_usage 2. Two identical repeats, and requests with only tokenCap or only cookies, returned Markdown with token_usage 1.",
+    "Pages without browser rendering returned in about 2 to 4 seconds; rendered pages and screenshots took 11 to 18 seconds; Scrape JSON took 8 to 33 seconds.",
+    "Both web searches were served from the API's search cache (x-cache: HIT) in under a second."
   ],
   "privacy": "No API credentials, account values, page bodies, or image data are included. Documentation values are placeholders."
 }
