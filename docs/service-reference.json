@@ -89,7 +89,7 @@
     "maxRetries": {
       "name": "maxRetries",
       "type": "integer",
-      "description": "Maximum number of retries, as a nonnegative integer. Omit this parameter for no limit.",
+      "description": "Maximum number of retries, as a non-negative integer. Omit this parameter for no limit.",
       "default": null,
       "required": false
     },
