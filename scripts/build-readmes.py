@@ -71,12 +71,6 @@ def main():
 
     def dtype(repo, key):
         typ = P[key]["type"]
-        if typ == "false | string":
-            return {
-                "sdk-python": "`False` or str",
-                "langchain-mrscraper": "`False` or str",
-                "cli": "string",
-            }.get(repo, "`false` or string")
         types = {"integer": "int", "string": "str", "boolean": "bool"}
         result = (
             types.get(typ, typ)
@@ -135,23 +129,29 @@ def main():
             "warmStart": True,
             "waitForSelector": "body",
             "timeout": 120,
-            "maxRetries": 0,
+            "tokenCap": 20,
+            "cookies": "cookie_name=value",
         },
         "scrape-markdown": {
             "url": "https://example.com",
             "warmStart": True,
             "maxAge": 86400000,
+            "tokenCap": 20,
+            "cookies": "cookie_name=value",
         },
         "get-screenshot": {
             "url": "https://example.com",
             "screenshot": "top",
             "timeout": 120,
+            "tokenCap": 20,
+            "cookies": "cookie_name=value",
         },
         "scrape-brand": {"url": "https://example.com"},
         "scrape-json": {
             "url": "https://example.com",
             "prompt": 'Extract the first 2 items with title and price. Json Schema: {"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"price":{"type":"string"}},"required":["title","price"]}}',
             "browserRendering": True,
+            "tokenCap": 20,
         },
         "web-search": {
             "query": "site:example.com documentation",
@@ -161,11 +161,11 @@ def main():
     }
     cli_examples = {
         "status": "mrscraper status",
-        "scrape-html": "mrscraper scrape-html https://example.com --browser-rendering --warm-start \\\n  --wait-for-selector 'body' --timeout 120 --max-retries 0",
-        "scrape-markdown": "mrscraper scrape-markdown https://example.com --warm-start --max-age 86400000",
-        "get-screenshot": "mrscraper get-screenshot https://example.com --screenshot top --timeout 120",
+        "scrape-html": "mrscraper scrape-html https://example.com --browser-rendering --warm-start \\\n  --wait-for-selector 'body' --timeout 120 --token-cap 20 --cookies 'cookie_name=value'",
+        "scrape-markdown": "mrscraper scrape-markdown https://example.com --warm-start --max-age 86400000 \\\n  --token-cap 20 --cookies 'cookie_name=value'",
+        "get-screenshot": "mrscraper get-screenshot https://example.com --screenshot top --timeout 120 \\\n  --token-cap 20 --cookies 'cookie_name=value'",
         "scrape-brand": "mrscraper scrape-brand https://example.com",
-        "scrape-json": """mrscraper scrape-json https://example.com --browser-rendering \\\n  --prompt 'Extract the first 2 items with title and price. Json Schema: {"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"price":{"type":"string"}},"required":["title","price"]}}' """,
+        "scrape-json": """mrscraper scrape-json https://example.com --browser-rendering --token-cap 20 \\\n  --prompt 'Extract the first 2 items with title and price. Json Schema: {"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"price":{"type":"string"}},"required":["title","price"]}}' """,
         "web-search": 'mrscraper web-search "site:example.com documentation" --country id --num-results 20',
     }
 
@@ -266,7 +266,7 @@ python -m pip install --upgrade mrscraper-sdk
 ```bash
 npm install @mrscraper/sdk
 ```""",
-        "langchain-mrscraper": """Requires Python 3.9 or newer, LangChain Core, and `mrscraper-sdk>=0.12.0,<0.13.0` with the seven-service interface documented here.
+        "langchain-mrscraper": """Requires Python 3.9 or newer, LangChain Core, and `mrscraper-sdk>=0.14.0,<0.15.0` with the seven-service interface documented here.
 
 ```bash
 python -m pip install --upgrade langchain-mrscraper
@@ -414,7 +414,7 @@ asyncio.run(main())
 ```
 
 The SDK applies each service's HTTP deadline even when a shared client is supplied.""",
-            """Check token precedence when authentication fails. Use snake_case argument names rather than HTTP camelCase names. Page timeouts must be integers from 1 to 330; search does not accept a timeout argument. Inspect the raw API body before selecting nested fields.""",
+            """Check token precedence when authentication fails. Use snake_case argument names rather than HTTP camelCase names. Page timeouts must be integers from 1 to 330; search does not accept a timeout argument. Inspect the raw API body before selecting nested fields. Cookie values travel in the request URL, and the `httpx` logger records request URLs at INFO level; keep it at WARNING (`logging.getLogger("httpx").setLevel(logging.WARNING)`) when you pass `cookies`.""",
         ],
         "sdk-node": [
             """Functions return promises and use camelCase options. Omit optional controls or use `undefined`; explicit `false` and `0` are preserved. TypeScript exports include `PageOptions`, `LoadingOptions`, `HtmlOptions`, `MarkdownOptions`, `ScreenshotOptions`, `JsonOptions`, `WebSearchOptions`, `StatusOptions`, and `MrScraperResponse<T>`.""",
@@ -456,7 +456,7 @@ asyncio.run(main())
 ```
 
 Pass an existing `MrScraper(http_client=http_client)` as `client=` to reuse a connection pool. Manage the HTTP client's lifetime yourself. The public tool classes are `MrScraperStatus`, `MrScraperScrapeHTML`, `MrScraperScrapeMarkdown`, `MrScraperGetScreenshot`, `MrScraperScrapeBrand`, `MrScraperScrapeJSON`, and `MrScraperWebSearch`.""",
-            """Install this checkout with `python -m pip install -e '.[test]'` to resolve the matching SDK dependency before testing. Tool inputs use snake_case and reject unsupported fields. Parse the JSON string returned by a tool with `json.loads`; raw API nesting remains inside `data`.""",
+            """Install this checkout with `python -m pip install -e '.[test]'` to resolve the matching SDK dependency before testing. Tool inputs use snake_case and reject unsupported fields. Parse the JSON string returned by a tool with `json.loads`; raw API nesting remains inside `data`. Cookie values travel in the request URL, so keep the `httpx` logger at WARNING when you pass `cookies`. LangChain callbacks and tracers such as LangSmith record tool inputs, including `cookies`; turn tracing off or hide inputs for runs that use session cookies.""",
         ],
         "mrscraper-mcp": [
             """All client surfaces receive the same seven tools, input fields, and defaults. `/mcp/chatgpt` is an alternative route with the same service schemas and sign-in audience as `/mcp`. Tools authenticate through the connection.
@@ -552,11 +552,11 @@ Trusted local origins, `claude.ai`, `chatgpt.com`, and configured exact origins 
             ref["response_examples_note"],
             "## Shared parameters",
             "### Page controls",
-            "HTML, Markdown, screenshots, and JSON extraction share `url`, `timeout`, `waitForSelector`, `geoCode`, `maxAge`, and `maxRetries` (using the naming style shown below). Defaults are a 300-second timeout (up to 330) and a `maxAge` of 0 milliseconds, which always scrapes fresh; `maxAge` accepts up to 604800000 (7 days). `geoCode` and `maxRetries` are omitted unless set, so the API loads the page from the United States with no retry limit. Results are always saved to the dashboard (`saveResult=true`), and `tokenCap` is never sent. Exact types, defaults, and standard descriptions appear in each service table.",
+            "HTML, Markdown, screenshots, and JSON extraction share `url`, `timeout`, `waitForSelector`, `geoCode`, `maxAge`, `maxRetries`, and `tokenCap` (using the naming style shown below). Defaults are a 300-second timeout (up to 330) and a `maxAge` of 0 milliseconds, which always scrapes fresh; `maxAge` accepts up to 604800000 (7 days). `geoCode`, `maxRetries`, and `tokenCap` are omitted unless set, so the API loads the page from the United States with no retry or token limit; when set, `tokenCap` must be an integer of at least 1. HTML, Markdown, and screenshots also accept `cookies`, which is omitted unless set. Its value is trimmed, must not be blank, and is sent as the last query field; requests with cookies skip the result cache. Treat cookie values as credentials: they travel in the request URL, so tools that log request URLs record them. Results are always saved to the dashboard (`saveResult=true`). Exact types, defaults, and standard descriptions appear in each service table.",
             "### Loading controls",
-            "HTML, Markdown, and JSON extraction also accept `browserRendering`, `warmStart`, and `blockResources`. `browserRendering` is omitted unless set: the API loads the page without a browser first and switches to one if the request is blocked, while `true` always renders and `false` never does. Screenshots always render in a browser: Get screenshot sends `browserRendering=true`, and so does Scrape HTML whenever a screenshot is set.",
+            "HTML, Markdown, and JSON extraction also accept `browserRendering`, `warmStart`, and `blockResources`. `browserRendering` is omitted unless set: the API loads the page without a browser first and switches to one if the request is blocked, while `true` enables the browser and `false` disables it unless required. Setting `waitForSelector` always sends `browserRendering=true`, even if `false` was selected, because a selector needs a rendered page. Screenshots always render in a browser: Get screenshot sends `browserRendering=true`, and so does Scrape HTML when `screenshot` is `true`.",
             "### Fixed request fields",
-            "Each service adds its documented fixed fields automatically, so they are not service parameters: `html=true` and `markdown=false` for HTML (plus `browserRendering=true` when a screenshot is set), `markdown=true`, `html=false`, and `screenshot=false` for Markdown, `browserRendering=true`, `html=false`, and `markdown=false` for screenshots, `action=brand-scraping` and `bundle=none` for brand, `agent=general` for JSON extraction, and `action=websearch` for search. HTML, Markdown, screenshots, and JSON extraction also always send `saveResult=true`.",
+            "Each service adds its documented fixed fields automatically, so they are not service parameters: `html=true` and `markdown=false` for HTML (plus `browserRendering=true` when `screenshot=true`), `markdown=true`, `html=false`, and `screenshot=false` for Markdown, `browserRendering=true`, `html=false`, and `markdown=false` for screenshots, `action=brand-scraping` and `bundle=none` for brand, `agent=general` for JSON extraction, and `action=websearch` for search. HTML, Markdown, screenshots, and JSON extraction also always send `saveResult=true`; `tokenCap` is optional and sent only when set.",
             "## Service reference",
         ]
         for service in ref["services"]:
@@ -575,15 +575,15 @@ Trusted local origins, `claude.ai`, `chatgpt.com`, and configured exact origins 
                 ]
             if service["name"] == "scrape-html":
                 blocks += [
-                    "The request uses `html=true`, `markdown=false`, and `saveResult=true`. The screenshot is optional; setting one also sends `browserRendering=true`, because a screenshot needs a rendered page, and the response becomes JSON with `html` and `screenshot`."
+                    "The request uses `html=true`, `markdown=false`, and `saveResult=true`. `screenshot` defaults to `false`; setting it to `true` also sends `browserRendering=true`, because a screenshot needs a rendered page, and the response becomes JSON with `html` and `screenshot`. `tokenCap` and `cookies` are sent only when set."
                 ]
             if service["name"] == "scrape-markdown":
                 blocks += [
-                    "The request uses `markdown=true`, `html=false`, `screenshot=false`, and `saveResult=true`."
+                    "The request uses `markdown=true`, `html=false`, `screenshot=false`, and `saveResult=true`. `tokenCap` and `cookies` are sent only when set."
                 ]
             if service["name"] == "get-screenshot":
                 blocks += [
-                    "The request uses `browserRendering=true`, `html=false`, `markdown=false`, and `saveResult=true`; these are not service parameters. `screenshot` defaults to `full` and also accepts `top` or a `WIDTHxHEIGHT[-ZOOM]` viewport. The API still includes the page HTML in the response."
+                    "The request uses `browserRendering=true`, `html=false`, `markdown=false`, and `saveResult=true`; these are not service parameters. `screenshot` defaults to `full` and also accepts `top` or a `WIDTHxHEIGHT[-ZOOM]` viewport. `tokenCap` and `cookies` are sent only when set. The API still includes the page HTML in the response."
                 ]
             if service["name"] == "scrape-brand":
                 blocks += [
@@ -595,7 +595,7 @@ Trusted local origins, `claude.ai`, `chatgpt.com`, and configured exact origins 
                 ]
             if service["name"] == "scrape-json":
                 blocks += [
-                    "The request uses `agent=general`, `saveResult=true`, and GET. If the encoded URL exceeds 8,000 characters, it switches to POST with `url`, `prompt`, and `agent` in the body; page controls remain in the query."
+                    "The request uses `agent=general`, `saveResult=true`, and GET. `tokenCap` is sent only when set. If the encoded URL exceeds 8,000 characters, it switches to POST with `url`, `prompt`, and `agent` in the body; page controls remain in the query."
                 ]
             blocks += [
                 "#### Example",

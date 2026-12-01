@@ -25,8 +25,11 @@ The commands send only the parameters documented in the
 [Scraper API reference](https://docs.mrscraper.com/docs/api/scraper-api/scrape-html).
 Fixed request fields, such as `html=true` for Scrape HTML or `agent=general`
 for Scrape JSON, are added automatically. HTML, Markdown, screenshot, and JSON
-results are always saved to the dashboard (`saveResult=true`), and `tokenCap`
-is never sent.
+results are always saved to the dashboard (`saveResult=true`). Those four
+commands accept `--token-cap` to limit the tokens a scrape and its retries can
+use, and HTML, Markdown, and screenshots accept `--cookies` for pages behind a
+login session; both are sent only when set. Setting `--wait-for-selector`
+always sends `browserRendering=true`, because a selector needs a rendered page.
 
 ## Step 1 — Verify or Install MrScraper
 
@@ -260,21 +263,23 @@ Check remaining tokens before a large batch of page retrievals.
 - **Search results are weak** — load
   [mrscraper-web-search](../mrscraper-web-search/SKILL.md) and refine the
   query, country, or result count.
-- **Unknown option or command** — run `mrscraper <command> --help`. The `fetch`,
-  `scrape`, `serp`, `rerun`, `results`, and `result` commands were replaced by
-  the six commands above and `status`. The old `scraper-api`, `scraperAPI`,
-  `webSearch`, and `account` commands are removed; `account` is now `status`.
-  The `--super`, `--wait-until`, `--proxy-country`, `--proxy`, and
-  `--return-cookie` options were removed because the Scraper API reference no
-  longer lists them. `--save-result` and `--token-cap` are not options either:
-  results are always saved and `tokenCap` is never sent.
+- **Unknown option or command** — run `mrscraper --help` for the command list
+  and `mrscraper <command> --help` for that command's options. The data
+  commands are the six commands above and `status`. Results are always saved,
+  so there is no `--save-result` option; `scrape-json` takes no cookies, and
+  `scrape-brand` and `web-search` take no page-loading options, token caps, or
+  cookies.
 
 ## Limits
 
 Use another tool for:
 
-- Clicking controls, completing forms, or authenticated browser sessions;
+- Clicking controls, completing forms, or signing in to a site;
 - Parsing local PDFs, documents, spreadsheets, or other files;
 - Recurring monitoring, notifications, or scheduling.
+
+To read a page behind a login, pass the user's existing session cookies with
+`--cookies` on `scrape-html`, `scrape-markdown`, or `get-screenshot`. Treat
+cookie values as credentials, like API keys.
 
 Explain the boundary and continue with any supported portion of the task.

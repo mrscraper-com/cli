@@ -26,13 +26,13 @@ and the resolved address in `data.data.final_url`.
 
 ## Options
 
-| Option | Default | Request field |
-| --- | --- | --- |
-| `<url>` | Required | `url`, an absolute HTTP or HTTPS URL. |
-| `--token KEY` | Configured credential | Authentication override, sent in headers. |
+| Option | Request field | Default | Description |
+| --- | --- | --- | --- |
+| `<url>` | `url` | Required | Absolute HTTP or HTTPS URL of the page to process. |
+| `--token KEY` | `x-api-token` header | Configured credential | API key used to authenticate the request. |
 
-Page bundles, page-loading controls, and caching options are not available for
-this command. The HTTP request waits up to 120 seconds.
+Page bundles, page-loading controls, caching, token caps, and cookies are not
+available for this command. The HTTP request waits up to 120 seconds.
 
 ## Inspect and Continue
 

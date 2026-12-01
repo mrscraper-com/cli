@@ -219,6 +219,7 @@ test("six data commands send the documented GET contracts", async (t) => {
     const url = new URL(request.url, "http://localhost");
     sent.push({
       method: request.method,
+      search: url.search,
       query: Object.fromEntries(url.searchParams),
       headers: request.headers,
       body,
@@ -229,28 +230,27 @@ test("six data commands send the documented GET contracts", async (t) => {
   const port = await listen(server);
   t.after(() => close(server));
   const environment = { MRSCRAPER_FETCH_BASE_URL: `http://127.0.0.1:${port}` };
+  const page = "https://target.example";
   const cases = [
-    ["scrape-html", "https://target.example"],
+    ["scrape-html", page],
+    // screenshot=true needs a rendered page, so it overrides false.
+    ["scrape-html", page, "--no-browser-rendering", "--screenshot"],
     [
       "scrape-html",
-      "https://target.example",
-      "--no-browser-rendering",
-      "--screenshot",
-      "top",
-    ],
-    [
-      "scrape-html",
-      "https://target.example",
+      page,
       "--browser-rendering",
       "--warm-start",
       "--max-age",
       "3600000",
-      "--screenshot",
-      "1280x800-75",
+      "--token-cap",
+      "20",
+      "--cookies",
+      "cookie_name=value",
     ],
+    // A selector needs a rendered page, so it overrides false.
     [
       "scrape-markdown",
-      "https://target.example",
+      page,
       "--no-browser-rendering",
       "--warm-start",
       "--geo-code",
@@ -262,10 +262,15 @@ test("six data commands send the documented GET contracts", async (t) => {
       "0",
       "--timeout",
       "60",
+      "--token-cap",
+      "20",
+      "--cookies",
+      " cookie_name=value ",
     ],
+    ["scrape-markdown", page, "--no-browser-rendering"],
     [
       "get-screenshot",
-      "https://target.example",
+      page,
       "--wait-for-selector",
       "body",
       "--geo-code",
@@ -275,13 +280,17 @@ test("six data commands send the documented GET contracts", async (t) => {
     ],
     [
       "get-screenshot",
-      "https://target.example",
+      page,
       "--screenshot",
       "1920x1080-75",
+      "--token-cap",
+      "20",
+      "--cookies",
+      "cookie_name=value",
     ],
     [
       "scrape-json",
-      "https://target.example",
+      page,
       "--prompt",
       "Extract prices",
       "--no-html",
@@ -290,6 +299,9 @@ test("six data commands send the documented GET contracts", async (t) => {
       "--block-resources",
       "--wait-for-selector",
       ".x",
+      "--no-browser-rendering",
+      "--token-cap",
+      "20",
     ],
     ["scrape-brand", "https://mrscraper.com/"],
     ["web-search", "mrscraper"],
@@ -315,119 +327,67 @@ test("six data commands send the documented GET contracts", async (t) => {
     assert.equal(request.headers["x-api-token"], "test");
     assert.equal("token" in request.query, false);
   }
-  const [
-    htmlDefaults,
-    htmlScreenshot,
-    html,
-    markdown,
-    screenshot,
-    screenshotViewport,
-    json,
-    brand,
-    searchDefaults,
-    search,
-  ] = sent.map((request) => request.query);
-  assert.deepEqual(htmlDefaults, {
-    url: "https://target.example",
-    html: "true",
-    markdown: "false",
-    timeout: "300",
-    warmStart: "false",
-    blockResources: "false",
-    saveResult: "true",
-    maxAge: "0",
-    screenshot: "false",
-  });
-  assert.deepEqual(htmlScreenshot, {
-    url: "https://target.example",
-    html: "true",
-    markdown: "false",
-    browserRendering: "true",
-    timeout: "300",
-    warmStart: "false",
-    blockResources: "false",
-    saveResult: "true",
-    maxAge: "0",
-    screenshot: "top",
-  });
-  assert.deepEqual(html, {
-    url: "https://target.example",
-    html: "true",
-    markdown: "false",
-    browserRendering: "true",
-    timeout: "300",
-    warmStart: "true",
-    blockResources: "false",
-    saveResult: "true",
-    maxAge: "3600000",
-    screenshot: "1280x800-75",
-  });
-  assert.deepEqual(markdown, {
-    url: "https://target.example",
-    markdown: "true",
-    html: "false",
-    screenshot: "false",
-    browserRendering: "false",
-    timeout: "60",
-    warmStart: "true",
-    blockResources: "true",
-    waitForSelector: ".ready",
-    geoCode: "id",
-    saveResult: "true",
-    maxAge: "0",
-    maxRetries: "0",
-  });
-  assert.deepEqual(screenshot, {
-    url: "https://target.example",
-    screenshot: "full",
-    html: "false",
-    markdown: "false",
-    browserRendering: "true",
-    timeout: "330",
-    waitForSelector: "body",
-    geoCode: "gb",
-    saveResult: "true",
-    maxAge: "0",
-  });
-  assert.deepEqual(screenshotViewport, {
-    url: "https://target.example",
-    screenshot: "1920x1080-75",
-    html: "false",
-    markdown: "false",
-    browserRendering: "true",
-    timeout: "300",
-    saveResult: "true",
-    maxAge: "0",
-  });
-  assert.deepEqual(json, {
-    url: "https://target.example",
-    prompt: "Extract prices",
-    agent: "general",
-    html: "false",
-    timeout: "300",
-    warmStart: "true",
-    blockResources: "true",
-    waitForSelector: ".x",
-    saveResult: "true",
-    maxAge: "0",
-    screenshot: "true",
-  });
-  assert.deepEqual(brand, {
-    action: "brand-scraping",
-    url: "https://mrscraper.com/",
-    bundle: "none",
-  });
-  assert.deepEqual(searchDefaults, {
-    action: "websearch",
-    query: "mrscraper",
-    numResults: "10",
-  });
-  assert.deepEqual(search, {
-    action: "websearch",
-    query: "e-menessaptieka.lv linkedin",
-    country: "id",
-    numResults: "20",
-  });
+  // The exact query strings check every field, its value, and its position.
+  const target = "url=https%3A%2F%2Ftarget.example";
+  assert.deepEqual(
+    sent.map((request) => request.search),
+    [
+      `?${target}&html=true&markdown=false&timeout=300&warmStart=false&blockResources=false&saveResult=true&maxAge=0&screenshot=false`,
+      `?${target}&html=true&markdown=false&browserRendering=true&timeout=300&warmStart=false&blockResources=false&saveResult=true&maxAge=0&screenshot=true`,
+      `?${target}&html=true&markdown=false&browserRendering=true&timeout=300&warmStart=true&blockResources=false&saveResult=true&tokenCap=20&maxAge=3600000&screenshot=false&cookies=cookie_name%3Dvalue`,
+      `?${target}&markdown=true&html=false&screenshot=false&browserRendering=true&timeout=60&warmStart=true&blockResources=true&waitForSelector=.ready&geoCode=id&saveResult=true&tokenCap=20&maxAge=0&maxRetries=0&cookies=cookie_name%3Dvalue`,
+      `?${target}&markdown=true&html=false&screenshot=false&browserRendering=false&timeout=300&warmStart=false&blockResources=false&saveResult=true&maxAge=0`,
+      `?${target}&screenshot=full&html=false&markdown=false&browserRendering=true&timeout=330&waitForSelector=body&geoCode=gb&saveResult=true&maxAge=0`,
+      `?${target}&screenshot=1920x1080-75&html=false&markdown=false&browserRendering=true&timeout=300&saveResult=true&tokenCap=20&maxAge=0&cookies=cookie_name%3Dvalue`,
+      `?${target}&prompt=Extract+prices&agent=general&html=false&browserRendering=true&timeout=300&warmStart=true&blockResources=true&waitForSelector=.x&saveResult=true&tokenCap=20&maxAge=0&screenshot=true`,
+      "?action=brand-scraping&url=https%3A%2F%2Fmrscraper.com%2F&bundle=none",
+      "?action=websearch&query=mrscraper&numResults=10",
+      "?action=websearch&query=e-menessaptieka.lv+linkedin&country=id&numResults=20",
+    ],
+  );
+});
+
+test("help documents the boolean Scrape HTML screenshot and the new options", async () => {
+  // Help wraps long descriptions, so whole sentences are matched on one line.
+  const unwrap = (text) => text.replace(/\s+/g, " ");
+  const noBrowserRendering = (forcingFlags) =>
+    `--no-browser-rendering Disable browser rendering unless required; sends browserRendering=false, but ${forcingFlags} sends true.`;
+  const html = await runCli(["scrape-html", "--help"]);
+  assert.equal(html.code, 0);
+  assert.match(html.stdout, /^ {2}--screenshot {2,}Capture a screenshot too/m);
+  assert.match(html.stdout, /^ {2}--token-cap <n> {2,}Maximum total tokens/m);
+  assert.match(html.stdout, /^ {2}--cookies <cookies> {2,}Cookies to send/m);
+  // --wait-for-selector, and --screenshot for HTML, force browser rendering.
+  assert.ok(
+    unwrap(html.stdout).includes(
+      noBrowserRendering("--wait-for-selector or --screenshot"),
+    ),
+    html.stdout,
+  );
+  const markdown = await runCli(["scrape-markdown", "--help"]);
+  assert.ok(
+    unwrap(markdown.stdout).includes(noBrowserRendering("--wait-for-selector")),
+    markdown.stdout,
+  );
+  const screenshot = await runCli(["get-screenshot", "--help"]);
+  assert.match(
+    screenshot.stdout,
+    /^ {2}--screenshot <area> {2,}full \(default\)/m,
+  );
+  assert.match(screenshot.stdout, /^ {2}--cookies <cookies> /m);
+  assert.doesNotMatch(screenshot.stdout, /--no-browser-rendering/);
+  const json = await runCli(["scrape-json", "--help"]);
+  assert.match(json.stdout, /^ {2}--token-cap <n> /m);
+  assert.doesNotMatch(json.stdout, /--cookies/);
+  // The JSON screenshot does not force browser rendering.
+  assert.ok(
+    unwrap(json.stdout).includes(noBrowserRendering("--wait-for-selector")),
+    json.stdout,
+  );
+  for (const command of ["scrape-brand", "web-search"]) {
+    const help = await runCli([command, "--help"]);
+    assert.doesNotMatch(help.stdout, /--token-cap|--cookies/, command);
+  }
 });
 
 test("invalid values and unsupported options fail without a request", async (t) => {
@@ -439,19 +399,44 @@ test("invalid values and unsupported options fail without a request", async (t) 
   const port = await listen(server);
   t.after(() => close(server));
   const page = "https://target.example";
+  const pageCommands = [
+    "scrape-html",
+    "scrape-markdown",
+    "get-screenshot",
+    "scrape-json",
+  ];
   const cases = [
     ["scrape-html", page, "--timeout", "331"],
     ["scrape-html", "file:///tmp/test"],
     ["scrape-html", page, "--geo-code", "usa"],
-    // Results are always saved and tokenCap is never sent, so neither is an option.
-    ["scrape-html", page, "--token-cap", "30"],
+    // Results are always saved, so saveResult is not an option.
     ["scrape-html", page, "--save-result"],
     ["scrape-html", page, "--no-save-result"],
     ["get-screenshot", page, "--no-save-result"],
-    ["scrape-json", page, "--token-cap", "30"],
+    // The smallest token cap is 1.
+    ...pageCommands.flatMap((command) =>
+      ["0", "-1", "1.5", "abc", ""].map((cap) => [
+        command,
+        page,
+        "--token-cap",
+        cap,
+      ]),
+    ),
+    // Cookies must not be blank, and only HTML, Markdown, and screenshots
+    // accept them.
+    ...["scrape-html", "scrape-markdown", "get-screenshot"].flatMap(
+      (command) => [
+        [command, page, "--cookies", " "],
+        [command, page, "--cookies", ""],
+      ],
+    ),
+    ["scrape-json", page, "--cookies", "cookie_name=value"],
     ["scrape-html", page, "--max-age", "604800001"],
     ["scrape-html", page, "--max-age", "-1"],
+    // The Scrape HTML screenshot is a flag without a value.
     ["scrape-html", page, "--screenshot", "true"],
+    ["scrape-html", page, "--screenshot=true"],
+    ["scrape-html", page, "--screenshot", "top"],
     ["scrape-html", page, "--screenshot", "99x800"],
     ["scrape-html", page, "--wait-for-selector", "a".repeat(501)],
     ["scrape-html", page, "--record"],
@@ -483,9 +468,18 @@ test("invalid values and unsupported options fail without a request", async (t) 
     ["scrape-brand", "https://mrscraper.com/", "--warm-start"],
     ["scrape-brand", "https://mrscraper.com/", "--geo-code", "gb"],
     ["scrape-brand", "https://mrscraper.com/", "--browser-rendering"],
+    ["scrape-brand", "https://mrscraper.com/", "--token-cap", "20"],
+    [
+      "scrape-brand",
+      "https://mrscraper.com/",
+      "--cookies",
+      "cookie_name=value",
+    ],
     ["scrape-brand", "--job-id", "brand-1"],
     ["web-search", "test", "--num-results", "101"],
     ["web-search", "test", "--country", "invalid"],
+    ["web-search", "test", "--token-cap", "20"],
+    ["web-search", "test", "--cookies", "cookie_name=value"],
     ["web-search", "x".repeat(1001)],
   ];
   for (const args of cases) {
