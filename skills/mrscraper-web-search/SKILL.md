@@ -5,8 +5,8 @@ description: Discover public URLs with the MrScraper CLI's web-search command. U
 
 # Search the Web with MrScraper
 
-`mrscraper web-search <query>` returns ranked results with titles, URLs,
-descriptions, and sources. It sends `GET https://api.mrscraper.com` with
+`mrscraper web-search <query>` returns titles, URLs, descriptions, and
+sources. It sends `GET https://api.mrscraper.com` with
 `action=websearch` added automatically. See [mrscraper](../mrscraper/SKILL.md)
 for installation, authentication, and account status.
 

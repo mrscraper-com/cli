@@ -16,7 +16,7 @@ Seven services share the same descriptions, parameter meanings, and defaults acr
 | [Get screenshot](#get-screenshot)   | `get-screenshot`  | Capture a base64 PNG screenshot of the full page, the first viewport, or a custom viewport. Browser rendering is always enabled. |
 | [Scrape brand](#scrape-brand)       | `scrape-brand`    | Extract a website's colors, typography, logos, and social links as JSON.                                                         |
 | [Scrape JSON](#scrape-json)         | `scrape-json`     | Extract structured JSON from a page using a natural-language prompt.                                                             |
-| [Web search](#web-search)           | `web-search`      | Search the web and return ranked results with titles, URLs, descriptions, and sources.                                           |
+| [Web search](#web-search)           | `web-search`      | Search the web and return titles, URLs, descriptions, and sources.                                                               |
 
 ## Installation
 
@@ -425,7 +425,7 @@ Extraction results are in the API body's data field and follow the requested sch
 
 #### Description
 
-Search the web and return ranked results with titles, URLs, descriptions, and sources.
+Search the web and return titles, URLs, descriptions, and sources.
 
 #### Parameters
 

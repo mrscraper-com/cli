@@ -73,7 +73,7 @@
       "body_kind": "object",
       "assertions_passed": [
         "HTTP 200",
-        "Search returned ranked results without a country",
+        "Search returned results without a country",
         "numResults=10 is sent by default"
       ]
     }

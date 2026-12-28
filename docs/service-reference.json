@@ -422,7 +422,7 @@
     {
       "name": "web-search",
       "title": "Web search",
-      "description": "Search the web and return ranked results with titles, URLs, descriptions, and sources.",
+      "description": "Search the web and return titles, URLs, descriptions, and sources.",
       "parameters": ["query", "country", "numResults"],
       "response": "The API body contains success, message, a data array, and tokenUsage. Each result includes rank, title, url, description, and source.",
       "transport_timeout_seconds": 120,
